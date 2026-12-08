@@ -1,6 +1,8 @@
 from typing import Any
 
-from app.database.mongodb import get_database
+from pymongo.errors import PyMongoError
+
+from app.database.mongodb import DatabaseUnavailableError, get_database
 from app.models.log import build_audit_event
 from app.utils.logger import logger
 
@@ -20,6 +22,10 @@ async def record_audit_event(
         db = get_database()
         await db["audit_logs"].insert_one(event)
         return True
+    except PyMongoError:
+        # Keep connection details out of logs while allowing analysis to finish.
+        logger.warning("MongoDB is unavailable; audit event was not persisted")
+        return False
     except Exception:
         logger.exception("Failed to persist PromptShield audit event")
         return False
@@ -28,18 +34,29 @@ async def record_audit_event(
 async def get_recent_audit_events(
     user_id: str,
     limit: int = 50,
+    offset: int = 0,
 ) -> list[dict[str, Any]]:
-    """Retrieve the authenticated user's most recent audit events."""
+    """Retrieve one stable, user-isolated page of audit events.
+
+    Audit persistence is best effort: callers receive an explicit boolean from
+    ``record_audit_event`` and the analyze endpoint exposes the outcome through
+    the ``X-Audit-Log-Status`` response header.
+    """
     db = get_database()
 
     cursor = (
         db["audit_logs"]
         .find({"user_id": user_id}, {"user_id": 0})
-        .sort("timestamp", -1)
+        .sort([("timestamp", -1), ("_id", -1)])
+        .skip(offset)
         .limit(limit)
     )
 
-    events = await cursor.to_list(length=limit)
+    try:
+        events = await cursor.to_list(length=limit)
+    except PyMongoError as error:
+        logger.warning("MongoDB is unavailable while retrieving audit logs")
+        raise DatabaseUnavailableError("MongoDB is unavailable") from error
 
     for event in events:
         event["id"] = str(event.pop("_id"))

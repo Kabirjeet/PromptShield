@@ -102,7 +102,15 @@ def test_analyze_prompt_false_positives():
         assert res["severity"] in ["SAFE", "LOW"], f"Prompt '{p}' incorrectly flagged as {res['severity']}"
 
 
-def test_api_firewall_analyze_authorized():
+def test_api_firewall_analyze_authorized(monkeypatch):
+    async def persist_audit_event(*args, **kwargs):
+        return True
+
+    monkeypatch.setattr(
+        "app.api.firewall.record_audit_event",
+        persist_audit_event,
+    )
+
     token = create_access_token({"sub": "user_123", "email": "test@example.com", "role": "user"})
     headers = {"Authorization": f"Bearer {token}"}
 
@@ -116,3 +124,4 @@ def test_api_firewall_analyze_authorized():
     assert data["detected"] is True
     assert "heuristics" in data
     assert len(data["heuristics"]) >= 1
+    assert response.headers["X-Audit-Log-Status"] == "persisted"

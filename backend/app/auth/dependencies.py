@@ -1,65 +1,33 @@
-# from fastapi import Depends, HTTPException, status
-# from fastapi.security import OAuth2PasswordBearer
-
-# from app.auth.jwt_handler import decode_access_token
-
-
-# oauth2_scheme = OAuth2PasswordBearer(
-#     tokenUrl="/api/v1/auth/login"
-# )
-
-
-# async def get_current_user(
-#     token: str = Depends(oauth2_scheme)
-# ):
-
-#     try:
-
-#         payload = decode_access_token(token)
-
-#         user_id = payload.get("sub")
-#         email = payload.get("email")
-#         role = payload.get("role")
-
-#         if not user_id or not email or not role:
-#             raise ValueError("Invalid token payload")
-
-#         return {
-#             "id": user_id,
-#             "email": email,
-#             "role": role
-#         }
-
-#     except ValueError:
-
-#         raise HTTPException(
-#             status_code=status.HTTP_401_UNAUTHORIZED,
-#             detail="Invalid or expired authentication token",
-#             headers={
-#                 "WWW-Authenticate": "Bearer"
-#             }
-#         )
-
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.auth.jwt_handler import decode_access_token
 
 
-security = HTTPBearer()
+security = HTTPBearer(auto_error=False)
+
+
+def _unauthorized() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Invalid or expired authentication token",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
 
 
 async def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security)
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
-    token = credentials.credentials
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise _unauthorized()
 
-    payload = decode_access_token(token)
+    try:
+        payload = decode_access_token(credentials.credentials)
+    except (TypeError, ValueError):
+        raise _unauthorized() from None
 
-    if not payload:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired token"
-        )
+    subject = payload.get("sub")
+    if not isinstance(subject, str) or not subject.strip():
+        raise _unauthorized()
 
     return payload

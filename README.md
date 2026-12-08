@@ -108,6 +108,38 @@ Calculates a combined score bounded between 0 and 100. Automatically deduplicate
 }
 ```
 
+## Backend operations
+
+Run the backend from the repository's `backend` directory with the existing
+virtual environment:
+
+```bash
+cd backend
+./.venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+Copy the safe placeholders from `.env.example` into `backend/.env` and replace
+only the deployment-specific values. For MongoDB Atlas, use the SRV URI from
+the Atlas connection dialog, URL-encode special characters in the username or
+password, and ensure the client network is allowed by the Atlas IP access
+list. Never commit `backend/.env`.
+
+`GET /health` is a lightweight process liveness check. `GET /ready` performs a
+bounded MongoDB readiness check and returns HTTP 503 with a sanitized error if
+MongoDB is unavailable. Redis is not required for readiness while it remains
+unused.
+
+The default maximum prompt length is 10,000 characters and can be changed with
+`MAX_PROMPT_LENGTH`. CORS defaults to `http://localhost:5173` and
+`http://127.0.0.1:5173`; additional trusted HTTP(S) origins can be supplied
+through the comma-separated `CORS_ALLOWED_ORIGINS` setting.
+
+Audit persistence is best effort. Analysis responses expose
+`X-Audit-Log-Status: persisted` or `X-Audit-Log-Status: unavailable` so callers
+cannot mistake an unavailable audit store for a saved event. Audit records are
+retrieved through `GET /api/v1/logs?limit=50&offset=0`, with limits from 1 to
+100, stable timestamp/ID ordering, and authenticated-user isolation.
+
 **Response**:
 ```json
 {

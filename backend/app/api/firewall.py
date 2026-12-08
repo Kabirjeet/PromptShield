@@ -1,5 +1,5 @@
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 
 from app.auth.dependencies import get_current_user
 from app.core.detection.signature_engine import analyze_prompt
@@ -9,6 +9,7 @@ from app.schemas.firewall_schema import (
     AnalyzePromptResponse,
 )
 from app.services.log_service import record_audit_event
+from app.schemas.error_schema import STANDARD_ERROR_RESPONSES
 
 router = APIRouter(prefix="/firewall", tags=["Firewall"])
 
@@ -18,7 +19,7 @@ async def ping():
     return {"message": "Firewall Module Ready"}
 
 
-@router.get("/protected")
+@router.get("/protected", responses=STANDARD_ERROR_RESPONSES)
 async def protected_route(
     current_user: dict = Depends(get_current_user),
 ):
@@ -28,9 +29,14 @@ async def protected_route(
     }
 
 
-@router.post("/analyze", response_model=AnalyzePromptResponse)
+@router.post(
+    "/analyze",
+    response_model=AnalyzePromptResponse,
+    responses=STANDARD_ERROR_RESPONSES,
+)
 async def analyze_prompt_endpoint(
     request: AnalyzePromptRequest,
+    response: Response,
     current_user: dict = Depends(get_current_user),
 ):
     """Analyze a prompt, apply policy, and record an audit event."""
@@ -39,6 +45,9 @@ async def analyze_prompt_endpoint(
 
     user_id = current_user.get("sub") or current_user.get("id")
     if user_id is not None:
-        await record_audit_event(result, str(user_id))
+        audit_saved = await record_audit_event(result, str(user_id))
+        response.headers["X-Audit-Log-Status"] = (
+            "persisted" if audit_saved else "unavailable"
+        )
 
     return result

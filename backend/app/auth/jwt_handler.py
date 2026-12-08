@@ -29,7 +29,10 @@ def decode_access_token(token: str) -> dict:
             algorithms=[settings.ALGORITHM]
         )
 
+        if not isinstance(payload, dict):
+            raise ValueError("Invalid token payload")
+
         return payload
 
-    except JWTError:
-        raise ValueError("Invalid or expired token")
+    except (JWTError, TypeError, ValueError):
+        raise ValueError("Invalid or expired token") from None

@@ -29,7 +29,7 @@ def test_audit_event_excludes_prompt_text():
     assert "prompt" not in event
 
 
-@pytest.mark.asyncio
+@pytest.mark.anyio
 async def test_record_audit_event_success(monkeypatch):
     class FakeCollection:
         async def insert_one(self, event):
@@ -67,7 +67,7 @@ async def test_record_audit_event_success(monkeypatch):
     assert fake_db.collection.event["action"] == "ALLOW"
 
 
-@pytest.mark.asyncio
+@pytest.mark.anyio
 async def test_record_audit_event_failure(monkeypatch):
     class FakeCollection:
         async def insert_one(self, event):
